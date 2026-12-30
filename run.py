@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -64,13 +65,37 @@ def normalize(source):
                 tasks=list(tasks.values()), events=events, warnings=[])
 
 
+_cached = None  # One bounded snapshot; raw input digest is never published.
+
+
 def snapshot():
+    global _cached
     path = os.environ.get('DESK_DATA')
-    with (Path(path) if path else Path(__file__).with_name('example.json')).open('rb') as stream:
+    chosen = Path(path) if path else Path(__file__).with_name('example.json')
+    # Every poll still rereads bounded, stable bytes. Cache normalization,
+    # not freshness: changed, missing or malformed inputs are never masked.
+    fd = os.open(chosen, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_size > 2_000_000:
+            raise ValueError('Data must be a bounded regular file')
         raw = stream.read(2_000_001)
-    if len(raw) > 2_000_000:
-        raise ValueError('Data too large')
-    return dict(normalize(json.loads(raw)), demo=not path, space=hashlib.sha256(os.fsencode(Path(path).resolve())).hexdigest() if path else 'demo')
+        after = os.fstat(stream.fileno())
+        if (len(raw) != before.st_size or len(raw) > 2_000_000 or
+            (before.st_size, before.st_mtime_ns, before.st_ctime_ns) !=
+            (after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
+            raise ValueError('Data changed during read')
+    space = hashlib.sha256(os.fsencode(chosen.resolve())).hexdigest() if path else 'demo'
+    key = (space, hashlib.sha256(raw).digest())
+    if _cached is None or _cached[0] != key:
+        data = normalize(json.loads(raw))
+        data.pop('checked')
+        data.update(demo=not path, space=space)
+        # Expose only a digest of the normalized, display-safe payload.
+        data['revision'] = hashlib.sha256(json.dumps(data, sort_keys=True,
+            separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+        _cached = key, data
+    return dict(_cached[1], checked=datetime.now(timezone.utc).isoformat())
 
 
 if __name__ == '__main__':

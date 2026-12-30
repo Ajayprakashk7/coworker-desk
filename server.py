@@ -3,6 +3,7 @@ import argparse
 from http.server import BaseHTTPRequestHandler
 import json
 import os
+import re
 from pathlib import Path
 from socketserver import TCPServer
 import stat
@@ -69,14 +70,19 @@ class Handler(BaseHTTPRequestHandler):
     def send_error(self, code, *args, **kwargs):
         self.reply(code)
 
-    def reply(self, status, body=b"", mime="text/plain"):
+    def reply(self, status, body=b"", mime="text/plain", *, etag=None, checked=None):
         self.send_response(status)
         if status == 405:
             self.send_header("Allow", "GET")
         self.send_header("Connection", "close")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Type", mime + "; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
+        if status != 304:
+            self.send_header("Content-Length", str(len(body)))
+        if etag is not None:
+            self.send_header("ETag", etag)
+        if checked is not None:
+            self.send_header("X-Desk-Checked", checked)
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -107,7 +113,17 @@ class Handler(BaseHTTPRequestHandler):
         target = self.raw_requestline.split()[1]
         try:
             if target == b"/api/workspace":
-                body = json.dumps(self.server.snapshot(), allow_nan=False).encode()
+                data = self.server.snapshot()
+                revision = data.get("revision")
+                checked = data.get("checked")
+                if (isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{64}", revision)
+                    and isinstance(checked, str) and re.fullmatch(r"[0-9T:+.-]+Z?", checked)):
+                    etag = '"' + revision + '"'
+                    if self.headers.get_all("If-None-Match") == [etag]:
+                        return self.reply(304, mime="application/json", etag=etag, checked=checked)
+                    return self.reply(200, json.dumps(data, allow_nan=False).encode(),
+                                      "application/json", etag=etag, checked=checked)
+                body = json.dumps(data, allow_nan=False).encode()
                 mime = "application/json"
             elif target in FILES:
                 name, mime = FILES[target]

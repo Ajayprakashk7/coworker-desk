@@ -74,3 +74,52 @@ class DeskTest(unittest.TestCase):
             finally:
                 server.shutdown()
                 worker.join()
+
+class PollingTest(unittest.TestCase):
+    def test_unchanged_requires_only_small_freshness_response_and_changes_invalidate(self):
+        from run import snapshot
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from datetime import datetime, timezone
+        import os
+        raw=json.loads(Path(__file__).with_name("example.json").read_text())
+        with TemporaryDirectory() as temp:
+            path=Path(temp)/"workspace.json"
+            path.write_text(json.dumps(raw))
+            with patch.dict(os.environ, {"DESK_DATA":str(path)}):
+                with Workspace(snapshot,port=0) as server:
+                    worker=threading.Thread(target=server.serve_forever,args=(0.02,))
+                    worker.start()
+                    def get(tag=None):
+                        with closing(HTTPConnection(*server.server_address,timeout=5)) as conn:
+                            conn.request("GET","/api/workspace",headers={"If-None-Match":tag} if tag else {})
+                            res=conn.getresponse()
+                            return res.status,res.getheader("ETag"),res.getheader("X-Desk-Checked"),res.read()
+                    try:
+                        with patch("run.normalize",wraps=normalize) as normalized:
+                            one,tag,checked,body=get()
+                            self.assertEqual(one,200)
+                            self.assertRegex(tag,r'^"[0-9a-f]{64}"$')
+                            self.assertTrue(checked)
+                            self.assertGreater(len(body),200)
+                            two,tag2,fresh,body2=get(tag)
+                            self.assertEqual(two,304)
+                            self.assertEqual(tag2,tag)
+                            self.assertEqual(body2,b"")
+                            self.assertGreaterEqual(datetime.fromisoformat(fresh),datetime.fromisoformat(checked))
+                            self.assertEqual(normalized.call_count,1)
+                            raw["events"][0]["hidden_private_field"]="changed but excluded"
+                            path.write_text(json.dumps(raw))
+                            self.assertEqual(get(tag)[0],304)
+                            self.assertEqual(normalized.call_count,2)
+                            raw["tasks"][0]["next"]="Changed safe task"
+                            path.write_text(json.dumps(raw))
+                            three,tag3,_,body3=get(tag)
+                            self.assertEqual(three,200)
+                            self.assertNotEqual(tag3,tag)
+                            self.assertIn(b"Changed safe task",body3)
+                            path.write_text("invalid JSON")
+                            self.assertEqual(get(tag3)[0],503)
+                    finally:
+                        server.shutdown()
+                        worker.join()
