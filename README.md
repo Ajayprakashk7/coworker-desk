@@ -17,7 +17,7 @@ Open [the local office](http://127.0.0.1:8773/). Press Ctrl+C to stop. The examp
 3. Open a thread. Try "blocked", "who is Rory?", "activity", "reviews", "team" or "TASK-ONBOARDING". Save a repeated lookup in **Routines**. These are deterministic queries and local histories. No worker is contacted.
 4. Choose **Draft handoff** from a desk or type a new outcome. Check the task, record count and byte limit. Save a draft or manually copy it for review. A draft never approves, sends or runs work.
 
-The visible office checks records every three seconds. A failed read keeps the old view with a warning. Other panels are snapshots. Refresh before using them. Status records do not show who is online. Threads, saved lookups and seen markers use browser storage in this browser profile. Use one tab per dataset. Clear them under **Threads → Clear local data**. Storage is unencrypted. Avoid sensitive content and reuse of the same browser origin for unrelated services.
+The visible office checks records every three seconds. It rereads the bounded source on every poll, caches only successful normalization, and uses an exact digest of display-safe records for conditional requests. An unchanged poll returns fresh check metadata without retransmitting or redrawing the office snapshot. A failed read keeps the old view with a warning. Other panels are snapshots. Refresh before using them. Status records do not show who is online. Threads, saved lookups and seen markers use browser storage in this browser profile. Use one tab per dataset. Clear them under **Threads → Clear local data**. Storage is unencrypted. Avoid sensitive content and reuse of the same browser origin for unrelated services.
 
 ## Connect your data
 

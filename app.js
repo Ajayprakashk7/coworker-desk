@@ -19,7 +19,7 @@ const time = utc => new Date(utc).toLocaleString(undefined, {month:'short',day:'
 const empty = text => '<p class="empty">'+esc(text)+'</p>';
 const avatar = p => '<span class="avatar '+['','b','c'][p.name.charCodeAt(0)%3]+'">'+esc(p.name[0])+'</span>';
 const tag = state => '<span class="tag '+(['review','blocked','submitted'].includes(state)?'hot':'')+'">'+esc(state)+'</span>';
-let lastRead=0, pendingFocus, pendingReplay;
+let lastRead=0, pendingFocus, pendingReplay, etag;
 let data, role, page='office', task='', filter='', query='', key, memory, volatile=false, fresh=false;
 const person = id => data.employees.find(e => e.id === id);
 const current = () => data.tasks.find(t => t.task === task);
@@ -54,10 +54,20 @@ function save() {
 async function refresh(auto=false) {
   if ($('refresh').disabled || (auto===true && page!=='office')) return;
   $('refresh').disabled = true;
+  let unchanged=false;
   try {
-    const res = await fetch('/api/workspace',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    const headers = etag ? {'If-None-Match':etag} : {};
+    const res = await fetch('/api/workspace',{headers,cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(res.status===304) {
+      const checked=res.headers.get('X-Desk-Checked');
+      if (!data || !etag || res.headers.get('ETag')!==etag || !checked || !Number.isFinite(Date.parse(checked))) throw Error();
+      data={...data,checked};
+      fresh=true; lastRead=Date.now(); unchanged=true;
+      return;
+    }
     if (!res.ok) throw Error();
     const snapshot = await res.json();
+    etag=res.headers.get('ETag') || undefined;
     const space = 'coworker-desk:v1:'+(snapshot.space || 'local');
     if (key !== space) {
       key = space;
@@ -80,7 +90,7 @@ async function refresh(auto=false) {
     if(auto!==true) $('dialog').close();
     else if($('dialog').open) $('panel').oninput?.();
     status();
-    if (data && (auto!==true || page==='office')) draw();
+    if (data && (!unchanged || auto!==true) && (auto!==true || page==='office')) draw();
   }
 }
 function go(where, id='') {
