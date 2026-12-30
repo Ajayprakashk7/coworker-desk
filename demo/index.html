@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coworker Desk</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body><div style="padding:12px 24px;color:#dbe5ff;background:#1b2442;font:14px system-ui"><strong>Public demonstration · fictional records only.</strong> No model calls, no live workspace, no API access. <a href="../" style="color:#ffd17a">Back to project</a></div>
+<header>
+<div class="brand"><svg viewBox="0 0 40 42" aria-hidden="true"><path fill="#ffcd71" d="M2 11 20 1 38 11 20 21Z"/><path fill="#f18a66" d="m2 14 16 9v17L2 31Z"/><path fill="#74e5d0" d="m22 23 16-9v17l-16 9Z"/><path fill="#303451" d="m12 11 8-4 8 4-8 4Z"/></svg><span id="brand">Coworker Desk</span></div>
+<nav aria-label="Workspace" id="nav"></nav>
+<button id="refresh" title="Refresh records"><span id="source">Local records</span> ↻</button>
+</header>
+<main>
+<div role="status" id="notice"></div>
+<div id="view">Loading workspace…</div>
+<form id="composer" hidden>
+  <div class="line"><select id="role" aria-label="Choose employee"></select><span>Local lookup or draft</span></div>
+  <div class="line"><textarea required rows="2" id="input" maxlength="4000" aria-label="Ask or draft" placeholder="Ask about tasks, find a teammate or draft an outcome…"></textarea>
+  <button class="primary send" aria-label="Look up or preview" title="Look up or preview">↑</button></div>
+  <div class="examples"><button type="button" data-query="open">Open tasks</button><button type="button" data-query="activity">Role activity</button><button type="button" data-page="routines">All shortcuts</button></div>
+</form>
+</main>
+<dialog aria-labelledby="dialog-title" id="dialog">
+<form method="dialog"><button class="close" aria-label="Close">×</button></form>
+<h2 id="dialog-title">Review handoff</h2>
+<div id="panel"></div>
+</dialog>
+</body></html>
